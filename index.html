@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Listen &amp; Click — Online Classroom (Firebase)</title>
+  <link rel="stylesheet" href="css/style.css">
+
+  <!-- Room code UI styles (inline, không đụng style.css gốc) -->
+  <style>
+    #room-screen {
+      position: fixed; inset: 0; z-index: 9999;
+      display: flex; align-items: center; justify-content: center;
+      background: linear-gradient(135deg, #1a1a2e 0%, #0f3460 100%);
+      font-family: system-ui, -apple-system, sans-serif; color: #fff;
+    }
+    #room-screen .room-box {
+      background: rgba(255,255,255,.08);
+      backdrop-filter: blur(10px);
+      padding: 40px 48px; border-radius: 20px;
+      box-shadow: 0 20px 60px rgba(0,0,0,.4);
+      text-align: center; max-width: 480px;
+      border: 1px solid rgba(255,255,255,.15);
+    }
+    #room-screen h2 { margin: 0 0 8px; font-size: 1.6rem; }
+    #room-screen .sub { margin: 0 0 24px; opacity: .85; font-size: .95rem; }
+    #room-screen .code-display {
+      font-family: 'Courier New', monospace; font-size: 2.8rem;
+      font-weight: bold; letter-spacing: 8px; color: #ffd700;
+      padding: 16px; margin: 12px 0;
+      background: rgba(0,0,0,.3); border-radius: 12px;
+      border: 2px dashed rgba(255,215,0,.4);
+    }
+    #room-screen input {
+      font-family: 'Courier New', monospace; font-size: 2rem;
+      text-align: center; letter-spacing: 6px;
+      padding: 14px; width: 100%; box-sizing: border-box;
+      border: 2px solid rgba(255,255,255,.2); border-radius: 12px;
+      background: rgba(0,0,0,.3); color: #fff;
+      margin: 12px 0; text-transform: uppercase;
+    }
+    #room-screen input:focus { outline: none; border-color: #ffd700; }
+    #room-screen button {
+      padding: 14px 32px; font-size: 1rem; font-weight: 600;
+      border: none; border-radius: 10px; cursor: pointer;
+      background: #ffd700; color: #1a1a2e;
+      margin: 8px 4px; transition: transform .15s;
+    }
+    #room-screen button:hover { transform: translateY(-2px); }
+    #room-screen button.ghost {
+      background: transparent; color: #fff;
+      border: 1px solid rgba(255,255,255,.3);
+    }
+    #room-screen .hint { font-size: .85rem; opacity: .7; margin-top: 16px; }
+    #room-screen .error { color: #ff6b6b; font-size: .9rem; margin-top: 8px; min-height: 18px; }
+  </style>
+</head>
+<body>
+
+  <!-- ====================== ROOM CODE SCREEN ====================== -->
+  <div id="room-screen">
+    <div class="room-box">
+      <!-- Step 1: Pick role -->
+      <div id="room-step-role">
+        <h2>🎧 Listen &amp; Click — Online</h2>
+        <p class="sub">Choose your role to begin</p>
+        <button class="role-pick" data-role="teacher">👨‍🏫 TEACHER</button>
+        <button class="role-pick" data-role="student">🎓 STUDENT</button>
+        <div class="hint">Teacher tạo room → share code qua Zoom chat</div>
+      </div>
+
+      <!-- Step 2a: Teacher — show generated code -->
+      <div id="room-step-teacher" style="display:none;">
+        <h2>👨‍🏫 Teacher Room</h2>
+        <p class="sub">Share code này cho học sinh (qua Zoom chat):</p>
+        <div class="code-display" id="teacher-code">------</div>
+        <button id="teacher-enter">Enter Classroom →</button>
+        <button class="ghost" id="teacher-back">← Back</button>
+        <div class="hint">HS mở trang này → chọn Student → nhập code</div>
+      </div>
+
+      <!-- Step 2b: Student — input code -->
+      <div id="room-step-student" style="display:none;">
+        <h2>🎓 Join Class</h2>
+        <p class="sub">Nhập code 6 ký tự từ giáo viên:</p>
+        <input type="text" id="student-code" maxlength="6" placeholder="ABC123" autocomplete="off">
+        <div class="error" id="student-error"></div>
+        <button id="student-enter">Join →</button>
+        <button class="ghost" id="student-back">← Back</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ====================== ROLE SELECTOR (legacy - unused in online mode) ====================== -->
+  <div id="role-selector" class="hidden"></div>
+
+  <!-- ====================== STUDENT VIEW ====================== -->
+  <div id="student-view" class="hidden">
+    <div class="student-scaler">
+      <header class="page-header">
+        <h1>🎧 Listen <span class="accent">&amp;</span> Click</h1>
+        <p class="subtitle">Unit 9 · Social Issues · <span id="student-teacher-status">⚪ Waiting for teacher</span> · <span style="opacity:.7">Room: <span id="student-room-badge">—</span></span></p>
+      </header>
+
+      <div class="game-stage">
+        <div id="game-container"></div>
+      </div>
+
+      <div id="teacher-notes-panel">
+        <div class="notes-header">
+          <span class="notes-icon">📝</span>
+          <div class="notes-title-block">
+            <span class="notes-title">TEACHER'S NOTES</span>
+            <span class="notes-subtitle">Helpful words from your teacher</span>
+          </div>
+          <span class="notes-wave">
+            <span class="wave-dot"></span>
+            <span class="wave-dot"></span>
+            <span class="wave-dot"></span>
+          </span>
+        </div>
+        <div id="notes-body">
+          <div id="notes-empty">
+            <span class="notes-empty-icon">👂</span>
+            <span class="notes-empty-text">Listen carefully — your teacher will type helpful words here...</span>
+          </div>
+          <div id="notes-current" class="hidden"></div>
+          <div id="notes-recent"></div>
+        </div>
+      </div>
+
+      <footer class="page-footer">
+        <span id="student-footer-hint">Wait for teacher to play audio, then pick the matching word</span>
+      </footer>
+    </div>
+  </div>
+
+  <!-- ====================== TEACHER VIEW ====================== -->
+  <div id="teacher-view" class="hidden">
+    <header class="teacher-header">
+      <div>
+        <h1>👨‍🏫 Teacher Control</h1>
+        <p class="teacher-sub">Listen &amp; Click · Online · Room: <strong id="teacher-room-badge">—</strong></p>
+      </div>
+      <div class="connection-state">
+        <span id="teacher-student-status" class="status-offline">⚪ Student offline</span>
+      </div>
+    </header>
+
+    <main class="teacher-main">
+      <section class="tcol">
+        <div class="t-card">
+          <div class="t-card-header">
+            <span class="t-card-label">CURRENT QUESTION</span>
+            <span id="t-progress">—</span>
+          </div>
+          <div class="t-card-body">
+            <div class="t-answer-reveal">
+              <div class="t-reveal-label">CORRECT WORD</div>
+              <div id="t-correct-word" class="t-correct-word">—</div>
+              <div id="t-correct-def" class="t-correct-def">—</div>
+            </div>
+
+            <div class="t-student-state">
+              <div class="t-state-label">STUDENT STATUS</div>
+              <div id="t-student-answer" class="t-student-answer">Waiting to play audio...</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="t-card t-controls-card">
+          <div class="t-card-label">AUDIO &amp; FLOW CONTROLS</div>
+
+          <button id="t-play-btn" class="t-big-btn t-btn-primary">
+            <span class="btn-icon">🔊</span>
+            <span class="btn-text">Play Audio</span>
+            <span class="btn-sub">Student will hear this</span>
+          </button>
+
+          <button id="t-next-btn" class="t-big-btn t-btn-success" disabled>
+            <span class="btn-icon">⏭️</span>
+            <span class="btn-text">Next Question</span>
+            <span class="btn-sub" id="t-next-sub">Waiting for correct answer...</span>
+          </button>
+        </div>
+      </section>
+
+      <section class="tcol">
+        <div class="t-card">
+          <div class="t-card-label">✏️ WRITE WORDS FOR STUDENT</div>
+          <p class="t-card-desc">Type a word the student may have missed — it will appear on their screen.</p>
+
+          <div class="t-annotation-input">
+            <input type="text" id="t-anno-input" placeholder="Type a word or phrase..." maxlength="40">
+            <button id="t-anno-send" class="t-btn-secondary">
+              <span>↗️</span> Send
+            </button>
+          </div>
+
+          <div class="t-annotation-quick">
+            <div class="t-quick-label">QUICK WORDS FROM THIS QUESTION:</div>
+            <div id="t-anno-quick-btns"></div>
+          </div>
+
+          <div class="t-annotation-list">
+            <div class="t-list-header">
+              <span>SENT HISTORY</span>
+              <button id="t-anno-clear" class="t-btn-small">Clear all</button>
+            </div>
+            <ul id="t-anno-history">
+              <li class="empty">No words sent yet</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="t-card">
+          <div class="t-card-label">📊 STATS</div>
+          <div class="t-stats-grid">
+            <div class="t-stat">
+              <div class="t-stat-val" id="t-stat-correct">0</div>
+              <div class="t-stat-label">Correct</div>
+            </div>
+            <div class="t-stat">
+              <div class="t-stat-val" id="t-stat-wrong">0</div>
+              <div class="t-stat-label">Wrong</div>
+            </div>
+            <div class="t-stat">
+              <div class="t-stat-val" id="t-stat-replays">0</div>
+              <div class="t-stat-label">Replays</div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- ====================== ROOM CODE FLOW ====================== -->
+  <script>
+    (function roomFlow() {
+      const $ = (id) => document.getElementById(id);
+      const stepRole    = $('room-step-role');
+      const stepTeacher = $('room-step-teacher');
+      const stepStudent = $('room-step-student');
+
+      // Already in a room → hide screen, let main.js boot
+      const savedRole = sessionStorage.getItem('lnc-role');
+      const savedRoom = sessionStorage.getItem('lnc-room');
+      if (savedRole && savedRoom) {
+        document.getElementById('room-screen').style.display = 'none';
+        window.addEventListener('DOMContentLoaded', () => {
+          const tb = document.getElementById('teacher-room-badge');
+          const sb = document.getElementById('student-room-badge');
+          if (tb) tb.textContent = savedRoom;
+          if (sb) sb.textContent = savedRoom;
+        });
+        return;
+      }
+
+      function show(el) {
+        stepRole.style.display    = 'none';
+        stepTeacher.style.display = 'none';
+        stepStudent.style.display = 'none';
+        el.style.display = 'block';
+      }
+
+      function genCode() {
+        const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no confusing chars
+        let code = '';
+        for (let i = 0; i < 6; i++) code += chars[Math.floor(Math.random() * chars.length)];
+        return code;
+      }
+
+      document.querySelectorAll('.role-pick').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const role = btn.dataset.role;
+          sessionStorage.setItem('lnc-role', role);
+          if (role === 'teacher') {
+            const code = genCode();
+            sessionStorage.setItem('lnc-room', code);
+            $('teacher-code').textContent = code;
+            show(stepTeacher);
+          } else {
+            show(stepStudent);
+            setTimeout(() => $('student-code').focus(), 100);
+          }
+        });
+      });
+
+      $('teacher-enter').addEventListener('click', () => {
+        location.reload();
+      });
+
+      function studentJoin() {
+        const code = $('student-code').value.trim().toUpperCase();
+        if (!/^[A-Z0-9]{6}$/.test(code)) {
+          $('student-error').textContent = 'Code phải gồm 6 ký tự (chữ/số).';
+          return;
+        }
+        $('student-error').textContent = '';
+        sessionStorage.setItem('lnc-room', code);
+        location.reload();
+      }
+      $('student-enter').addEventListener('click', studentJoin);
+      $('student-code').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') studentJoin();
+      });
+
+      $('teacher-back').addEventListener('click', () => {
+        sessionStorage.removeItem('lnc-role');
+        sessionStorage.removeItem('lnc-room');
+        show(stepRole);
+      });
+      $('student-back').addEventListener('click', () => {
+        sessionStorage.removeItem('lnc-role');
+        show(stepRole);
+      });
+    })();
+  </script>
+
+  <!-- ====================== FIREBASE SDK (v8 compat - global `firebase`) ====================== -->
+  <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
+
+  <!-- ====================== GAME SCRIPTS (chỉ load nếu đã vào room) ====================== -->
+  <script>
+    (function loadScripts() {
+      const role = sessionStorage.getItem('lnc-role');
+      const room = sessionStorage.getItem('lnc-room');
+      if (!role || !room) return;
+
+      const v = Date.now();
+      document.write('<script src="https://cdn.jsdelivr.net/npm/phaser@3.70.0/dist/phaser.min.js"><\/script>');
+      const files = [
+        'data/vocabulary.js', 'config.js', 'sync.js',
+        'scenes/BootScene.js', 'scenes/MenuScene.js',
+        'scenes/GameScene.js', 'scenes/ResultScene.js',
+        'teacher.js', 'main.js'
+      ];
+      files.forEach(f => {
+        document.write('<script src="js/' + f + '?v=' + v + '"><\/script>');
+      });
+    })();
+  </script>
+</body>
+</html>

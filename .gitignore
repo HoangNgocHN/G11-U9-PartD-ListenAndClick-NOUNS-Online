@@ -1,5 +1,16 @@
+# Notes / docs — không cần để chạy app
+*.md
+FIREBASE-SETUP.md
 FIXES_LOG.md
-FIXES_LOG_*.html
 NOTES.md
 NOTE-*.md
 DOCUMENTATION.md
+README.md
+TECH_STACK.md
+CHANGELOG*.md
+FIXES_LOG_*.html
+
+# IDE / tools
+.vscode/
+.claude/
+.idea/
